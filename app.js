@@ -54,7 +54,6 @@ ${tb(['Date', 'Type', 'Detail', 'Amount', 'Balance'], `<tr><td colspan=4>Previou
 <h2>Add product</h2><form data-f=prod class=card>${inp('Name', 'name', 'required')}${inp('Category', 'category')}${inp('Brand', 'brand')}${inp('Purchase price ₹', 'buy', 'type=number step=0.01 min=0')}${inp('Selling price ₹', 'price', 'type=number step=0.01 min=0 required')}${inp('Quantity', 'qty', 'type=number step=any min=0')}${inp('Minimum level', 'min_qty', 'type=number step=any min=0')}${inp('Expiry', 'expiry', 'type=date')}${inp('Supplier', 'supplier')}<button>Add</button></form>`;
   },
   reports: async () => `<h1>Reports</h1><p>CSV downloads (open in Excel). Capped at 1000 rows each.</p><ul>${Object.keys(R).map(n => `<li><a href=# data-act=csv data-id=${n}>${n}</a></li>`).join('')}</ul>`,
-  settings: async () => `<h1>Settings</h1><form data-f=pw class=card>${inp('New password (10+ chars)', 'password', 'type=password minlength=10 required')}<button>Change password</button></form>`,
 };
 const led = () => run(sb.from('ledger').select('day,kind,amount,mode,note,customers(name)').order('day', { ascending: false }));
 const LH = ['Date', 'Customer', 'Type', 'Amount', 'Mode', 'Note'], lr = l => [LH, l.map(r => [r.day, r.customers.name, r.kind, r.amount, r.mode || '', r.note || ''])];
@@ -80,23 +79,16 @@ const F = {
   pay: async d => { await run(sb.rpc('add_payment', { p_customer: +d.customer, p_amount: N(d.amount), p_mode: d.mode, p_note: d.note, p_day: d.day || null })); location.hash = '#/customer/' + d.customer; },
   prod: async d => { await run(sb.from('products').insert({ name: d.name.trim(), category: d.category, brand: d.brand, buy: N(d.buy) || 0, price: N(d.price), qty: N(d.qty) || 0, min_qty: N(d.min_qty) || 0, expiry: d.expiry || null, supplier: d.supplier })); msg('Product added.'); render(); },
   sin: async (d, f) => { await run(sb.rpc('stock_in', { p_id: +f.dataset.id, p_qty: +d.qty })); msg('Stock updated.'); render(); },
-  pw: async d => { await run(sb.auth.updateUser({ password: d.password })); msg('Password changed.'); },
-  login: async (d, f, s) => {
-    if (s?.value == 'register') { const { error } = await sb.auth.signUp({ email: d.email, password: d.password }); msg(error ? error.message : 'Registered. Check your email if confirmation is on, then log in.'); }
-    else { const { error } = await sb.auth.signInWithPassword({ email: d.email, password: d.password }); if (error) msg(error.message); }
-  },
 };
 document.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, h = F[f.dataset.f]; if (h) try { await h(Object.fromEntries(new FormData(f)), f, e.submitter); } catch (_) { } });
 document.addEventListener('click', async e => {
   const a = e.target.closest('[data-act]'); if (!a) return; e.preventDefault(); const k = a.dataset.act;
   try {
-    if (k == 'out') await sb.auth.signOut(); else if (k == 'print') print(); else if (k == 'csv') await csv(a.dataset.id);
+    if (k == 'print') print(); else if (k == 'csv') await csv(a.dataset.id);
     else if (k == 'toggle') { await run(sb.from('customers').update({ active: a.dataset.v == '1' }).eq('id', +a.dataset.id)); render(); }
   } catch (_) { }
 });
 async function render() {
-  const { data: { session } } = await sb.auth.getSession(); $('#nav').hidden = !session;
-  if (!session) { app.innerHTML = `<h1>${esc(CFG.shop)}</h1><p>Smart Digital Management for Your Kirana Store.</p><form data-f=login class=card>${inp('Email', 'email', 'type=email required')}${inp('Password', 'password', 'type=password minlength=10 required')}<button value=login>Login</button> <button value=register>Register</button></form><p>Register once for yourself, then disable sign-ups in Supabase.</p>`; return; }
   const [p, id] = location.hash.slice(2).split('/'); try { app.innerHTML = await (P[p || 'dash'] || P.dash)(id); } catch (e) { app.innerHTML = ''; }
 }
-addEventListener('hashchange', () => { msg(); render(); }); sb.auth.onAuthStateChange(() => render());
+addEventListener('hashchange', () => { msg(); render(); }); render();
